@@ -16,7 +16,7 @@ function paraJsonSchema(schema) {
 }
 
 const respostasDeErro = {
-  usuario: { 401: { description: 'Login necessário (RF06)' } },
+  usuario: { 401: { description: 'Login necessário (RN10)' } },
   admin: { 401: { description: 'Login necessário' }, 403: { description: 'Restrito a administradores' } },
 }
 

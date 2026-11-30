@@ -9,7 +9,7 @@ import { LIMITE_FOTO_MB, arredondar } from '../regras.js'
 const BYTES_POR_MB = 1024 * 1024
 const LADO_MAXIMO_PX = 1200
 
-// RNF08: 5 MB por imagem, validados antes do processamento.
+// RN08: 5 MB por imagem, validados antes do processamento.
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: LIMITE_FOTO_MB * BYTES_POR_MB, files: 10 },
@@ -19,7 +19,7 @@ const upload = multer({
   },
 })
 
-// RNF08: redimensionamento no servidor para economizar banda.
+// RNF12: redimensionamento no servidor para economizar banda.
 async function redimensionar(file) {
   try {
     return await sharp(file.buffer)
@@ -35,7 +35,7 @@ async function redimensionar(file) {
 const rotas = criarRouter('/fotos', 'Fotos')
 
 rotas.post('/', {
-  resumo: `Enviar fotos de anúncio (RNF08: até ${LIMITE_FOTO_MB} MB cada, redimensionadas no servidor)`,
+  resumo: `Enviar fotos de anúncio (RN08: até ${LIMITE_FOTO_MB} MB cada; RNF12: redimensionadas no servidor)`,
   descricao: 'Envie multipart/form-data com uma ou mais imagens no campo "fotos". '
     + 'Use os idFoto retornados ao criar ou editar um anúncio. '
     + 'Na Vercel, cada requisição aceita no máximo 4,5 MB no total; envie uma foto por vez se necessário.',

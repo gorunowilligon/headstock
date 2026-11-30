@@ -15,7 +15,7 @@ export class HttpError extends Error {
 export const naoEncontrado = (recurso = 'Recurso') => new HttpError(404, `${recurso} não encontrado`)
 
 const mensagensMulter = {
-  LIMIT_FILE_SIZE: `Cada imagem deve ter no máximo ${LIMITE_FOTO_MB} MB (RNF08)`,
+  LIMIT_FILE_SIZE: `Cada imagem deve ter no máximo ${LIMITE_FOTO_MB} MB (RN08)`,
   LIMIT_FILE_COUNT: 'Envie no máximo 10 imagens por vez',
   LIMIT_UNEXPECTED_FILE: 'Não foi possível enviar as imagens. Tente novamente.',
 }

@@ -22,7 +22,7 @@ model Usuario {
   reputacaoMedia Float    @default(0)
   /// RN07: suspenso de criar anúncios quando a média de avaliações fica abaixo de 2.
   suspenso       Boolean  @default(false)
-  /// RF15: banimento aplicado por um administrador (fora do diagrama).
+  /// RF14: banimento aplicado por um administrador.
   banido         Boolean  @default(false)
 
   // UsuarioComum
@@ -49,7 +49,7 @@ model Usuario {
   denunciasAnalisadas Denuncia[] @relation("DenunciaAdministrador")
 }
 
-/// Registros com noCatalogo = true formam o catálogo mestre (RF14).
+/// Registros com noCatalogo = true formam o catálogo mestre (RF13; classe CatalogoMestre do diagrama).
 /// Cada anúncio tem sua própria cópia (1:1), que o vendedor pode editar (RF03) sem alterar o catálogo.
 model Instrumento {
   idInstrumento  Int  @id @default(autoincrement())
@@ -59,7 +59,7 @@ model Instrumento {
   tipoCaptacao   String  @default("")
   numeroCordas   Int     @default(0)
   orientacao     String  @default("")
-  /// RF03: especificações livres (madeira, ponte, escala...) (fora do diagrama).
+  /// RF03: especificações livres (madeira, ponte, escala...).
   especificacoes Json    @default("{}")
   noCatalogo     Boolean @default(false)
 
@@ -78,7 +78,7 @@ model Anuncio {
   dataCriacao DateTime @default(now())
   localizacao String
   descricao   String?
-  /// RF08: o vendedor pode recusar propostas de preço no anúncio (fora do diagrama).
+  /// RN05: o vendedor decide se o anúncio aceita propostas de preço (RF07).
   aceitaPropostas Boolean @default(true)
 
   idVendedor    Int
@@ -106,7 +106,7 @@ model FotoAnuncio {
   tamanhoMB Float    @default(0)
   ordem     Int      @default(0)
   mimeType  String?
-  /// Imagem já redimensionada (RNF08). Nulo quando a url é externa.
+  /// Imagem já redimensionada (RNF12). Nulo quando a url é externa.
   dados     Bytes?
   dataEnvio DateTime @default(now())
 
@@ -119,7 +119,7 @@ model FotoAnuncio {
   @@index([idDono])
 }
 
-/// Associação "favorita" entre UsuarioComum e Anuncio (RF12).
+/// Associação "favorita" entre UsuarioComum e Anuncio (RF11).
 model Favorito {
   idUsuario   Int
   idAnuncio   Int
@@ -142,7 +142,8 @@ model Pedido {
   statusPedido   String   @default("pago")
   dataCriacao    DateTime @default(now())
 
-  // Fora do diagrama: dados do pagamento e prazos (RN02, RN03, RN04, RF16)
+  // Dados do pagamento (RF08) e datas usadas nos prazos das RN02, RN03 e RN04.
+  // motivoDisputa e resolucaoDisputa guardam a classe Disputa do diagrama (RF15, RN04).
   metodoPagamento  String
   idTransacao      String
   cepDestino       String
@@ -158,7 +159,7 @@ model Pedido {
   comprador   Usuario @relation(fields: [idComprador], references: [idUsuario])
   idAnuncio   Int
   anuncio     Anuncio @relation(fields: [idAnuncio], references: [idAnuncio])
-  /// RF08: proposta aceita usada no checkout (fora do diagrama).
+  /// RF08: proposta aceita (RF07, RN11) usada no checkout.
   idOferta    Int? @unique
   oferta      Oferta? @relation(fields: [idOferta], references: [idOferta])
 
@@ -169,7 +170,7 @@ model Pedido {
   @@index([statusPedido])
 }
 
-/// Proposta de preço (RF08) entre um comprador e o vendedor de um anúncio (fora do diagrama).
+/// Proposta de preço (RF07) entre um comprador e o vendedor de um anúncio (classe Oferta do diagrama).
 /// Quem responde é sempre a outra parte: o vendedor responde ao comprador e vice-versa (contraproposta).
 /// status = "pendente" | "aceita" | "recusada" | "substituida" | "cancelada" | "expirada" | "utilizada"
 model Oferta {
@@ -177,7 +178,7 @@ model Oferta {
   valor       Decimal  @db.Decimal(12, 2)
   status      String   @default("pendente")
   dataCriacao DateTime @default(now())
-  /// Propostas pendentes expiram em 24h; aceitas, 24h após o aceite.
+  /// Propostas pendentes expiram em 24h (RN06); aceitas, 24h após o aceite (RN11).
   expiraEm    DateTime
   dataResposta DateTime?
 
@@ -217,7 +218,7 @@ model Mensagem {
 
   idRemetente    Int
   remetente      Usuario  @relation("MensagemRemetente", fields: [idRemetente], references: [idUsuario])
-  // Fora do diagrama: destinatário e anúncio da conversa (RF10)
+  // Destinatário e anúncio da conversa (RF09)
   idDestinatario Int
   destinatario   Usuario  @relation("MensagemDestinatario", fields: [idDestinatario], references: [idUsuario])
   idAnuncio      Int?
@@ -230,7 +231,7 @@ model Mensagem {
 }
 
 /// status = "aberta" | "em_analise" | "resolvida" | "descartada"
-/// Alvo (RF13): exatamente um entre idAnuncio, idUsuarioDenunciado e idMensagem.
+/// Alvo (RF12): exatamente um entre idAnuncio, idUsuarioDenunciado e idMensagem.
 model Denuncia {
   idDenuncia       Int   @id @default(autoincrement())
   motivo           String

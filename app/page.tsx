@@ -19,7 +19,7 @@ import type { AlvoConversa } from '@/components/detail/detail'
 import { Anuncio } from '@/lib/models'
 import type { Conversa, EdicaoAnuncio, Instrumento, NovaDenuncia, NovoAnuncio, Pedido, UsuarioSessao } from '@/lib/models'
 
-// RF06: estas telas exigem login (ou cadastro).
+// RN10: estas telas exigem login (ou cadastro).
 const telasComLogin = ['sell', 'edit', 'chat', 'profile', 'favorites', 'admin']
 const INTERVALO_CONVERSAS = 10000
 

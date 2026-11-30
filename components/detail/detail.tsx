@@ -61,7 +61,7 @@ export function Detail({ anuncio, idUsuarioLogado, onBack, onReport, onRequireLo
     setAlvoDenuncia(alvo)
   }
 
-  // RF06: comprar, propor e conversar exigem login.
+  // RN10: comprar, propor e conversar exigem login.
   const comLogin = (acao: () => void) => () => (logado ? acao() : onRequireLogin())
 
   const enviarOferta = async (valor: number) => {

@@ -1,7 +1,7 @@
 import { ErroAmigavel } from '@/lib/api'
 
 // Reduz a imagem no navegador antes do envio (a Vercel limita cada requisição a 4,5 MB).
-// O servidor ainda a redimensiona de novo (RNF08).
+// O servidor ainda a redimensiona de novo (RNF12).
 export function redimensionarImagem(file: File, maxLado = 1200, qualidade = 0.8): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file)

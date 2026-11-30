@@ -12,7 +12,7 @@ cp .env.example .env              # ajuste DATABASE_URL e JWT_SECRET
 docker compose up -d              # opcional: PostgreSQL local
 npm install                       # também roda "prisma generate"
 npx prisma migrate dev --name init
-npm run db:seed                   # mesmos dados do lib/mock-data.ts do frontend
+npm run db:seed                   # dados de exemplo
 npm run dev
 ```
 
@@ -30,7 +30,7 @@ Usuários do seed (senha `headstock123`): `marcos@email.com` (u1), `lucas@email.
 prisma/schema.prisma   modelo relacional derivado do diagrama de classes
 prisma/seed.js         dados iniciais
 src/app.js             app Express (CORS, JSON, rotas, docs, erros)
-src/regras.js          constantes das regras de negócio (RN01–RN08, RNF08, RNF10)
+src/regras.js          constantes das regras de negócio (RN01–RN08, RN11, RNF10)
 src/http/rota.js       registro de rotas: autenticação + validação Zod + documentação
 src/http/serializar.js formato JSON das respostas (mesmos nomes de lib/models.ts)
 src/rotas/*.js         endpoints por recurso
@@ -45,8 +45,11 @@ api/index.js           entrada da função serverless na Vercel
 | Usuario, UsuarioComum, Administrador | `Usuario` | Herança em tabela única com a coluna `tipo` (`comum` ou `administrador`) |
 | Anuncio | `Anuncio` | `status`: ativo, pausado, vendido ou removido |
 | FotoAnuncio | `FotoAnuncio` | Composição 3..* validada na API; a imagem fica no próprio banco (bytea) |
-| Instrumento | `Instrumento` | `noCatalogo = true` forma o catálogo mestre; cada anúncio guarda sua própria cópia (1:1) |
-| Pedido | `Pedido` | Mais as datas de pagamento, envio e entrega, usadas nos prazos das RNs |
+| Instrumento | `Instrumento` | Cada anúncio guarda sua própria cópia (1:1) |
+| CatalogoMestre | `Instrumento` com `noCatalogo = true` | O catálogo mestre não tem tabela própria: são os registros de `Instrumento` marcados com `noCatalogo` |
+| Pedido | `Pedido` | Datas de pagamento, envio, entrega e conclusão, usadas nos prazos das RN02, RN03 e RN04 |
+| Disputa | campos de `Pedido` | A disputa não tem tabela própria: fica em `motivoDisputa`, `resolucaoDisputa` e `statusPedido = em_disputa` |
+| Oferta | `Oferta` | Proposta de preço (RF07); pendentes expiram em 24h (RN06) e aceitas, 24h após o aceite (RN11) |
 | Avaliacao | `Avaliacao` | No máximo 2 por pedido (vendedor e produto) |
 | Mensagem | `Mensagem` | Mais destinatário e anúncio, necessários para montar as conversas |
 | Denuncia | `Denuncia` | Alvo: anúncio, usuário ou mensagem; `idAdministrador` registra quem analisou |
@@ -58,11 +61,10 @@ api/index.js           entrada da função serverless na Vercel
 |---|---|
 | RF01 cadastro e recuperação de senha | `POST /auth/cadastro`, `/auth/recuperar-senha`, `/auth/redefinir-senha` |
 | RF02 anúncio com no mínimo 3 fotos | `POST /fotos` (upload) e depois `POST /anuncios` com os `idFoto` |
-| RF04 editar especificações | `PATCH /anuncios/{id}` (campo `instrumento`) |
 | RF03 preenchimento manual | `POST /anuncios` com `instrumento` no lugar de `idInstrumentoCatalogo` |
-| RF04 excluir, pausar e editar | `DELETE /anuncios/{id}`, `POST /anuncios/{id}/pausar` e `/reativar`, `PATCH /anuncios/{id}` |
+| RF04 excluir, pausar e editar | `DELETE /anuncios/{id}`, `POST /anuncios/{id}/pausar` e `/reativar`, `PATCH /anuncios/{id}` (inclusive o campo `instrumento`, com as especificações) |
 | RF05 busca com filtros | `GET /anuncios?q=&marca=&categoria=&tipoCaptacao=&condicao=&precoMin=&precoMax=&localizacao=&ordenar=` (marca, categoria, tipoCaptacao e condicao aceitam vários valores separados por vírgula) |
-| RF06 login obrigatório | Middleware `autenticar` (401 sem token) |
+| RF06 login e logout | `POST /auth/login`; o logout apaga o token no navegador |
 | RF07 propostas de preço | `POST /ofertas`, `GET /ofertas`, `POST /ofertas/{id}/aceitar`, `/recusar` e `/contraproposta`; a proposta aceita vale 24h e é usada em `POST /pedidos` (`idOferta`) |
 | RF08 checkout e frete | `POST /frete/cotacao`, `POST /pedidos` |
 | RF09 chat | `POST /mensagens`, `GET /mensagens/conversas`, `GET /mensagens?com=` |
@@ -72,22 +74,26 @@ api/index.js           entrada da função serverless na Vercel
 | RF13 catálogo mestre | `POST`, `PATCH` e `DELETE /instrumentos` (admin) |
 | RF14 remoção e banimento | `POST /admin/anuncios/{id}/remover`, `POST /admin/usuarios/{id}/banimento` |
 | RF15 disputas | `GET /admin/disputas`, `POST /admin/pedidos/{id}/resolucao` |
+| RF16 suspensão automática | Recalculada a cada avaliação do vendedor; bloqueia `POST /anuncios` (RN07) |
 | RN01 taxa de 7% | Calculada no checkout (`taxaPlataforma`, `valorRepasseVendedor`) |
 | RN02 liberação em 48h | Pedido `entregue` passa a `concluido` 48h após a entrega |
 | RN03 rastreio em 3 dias úteis | `prazoRastreio` e `rastreioAtrasado` no pedido; `POST /pedidos/{id}/rastreio` |
 | RN04 disputa em até 48h | `POST /pedidos/{id}/disputa` recusa pedidos fora do prazo |
-| RN07 suspensão abaixo de 2 estrelas | Recalculada a cada avaliação do vendedor; bloqueia `POST /anuncios` |
-| RN08 / RNF08 fotos de até 5 MB | Multer limita o tamanho e o sharp redimensiona para no máximo 1200 px (JPEG) |
+| RN06 e RN11 validade das propostas | Pendentes expiram 24h após o envio; aceitas, 24h após o aceite |
+| RN07 suspensão abaixo de 2 estrelas | Implementada pelo RF16 |
+| RN08 fotos de até 5 MB | Multer limita o tamanho de cada imagem |
 | RN09 recibo da taxa | `GET /pedidos/{id}/recibo` |
+| RN10 login obrigatório | Middleware `autenticar` (401 sem token) |
 | RNF06 HTTPS | Redireciona para HTTPS em produção; a Vercel fornece o certificado |
 | RNF10 10 logins por minuto | `express-rate-limit` em login e recuperação de senha |
+| RNF12 redimensionamento no servidor | O sharp redimensiona para no máximo 1200 px no maior lado (JPEG) |
 
 Fluxo de um pedido: `pago` → `enviado` (rastreio) → `entregue` (confirmação do comprador) → `concluido` (após 48h). A partir de `entregue`, o comprador pode abrir disputa (`em_disputa`). O administrador resolve com `cancelado`, `devolucao_autorizada`, `reembolsado` ou `concluido`.
 
 ## Decisões e limitações
 
-- **RF07 (propostas de preço)** não tem classe no diagrama; foi criada a classe `Oferta` (valor, status, expiraEm, comprador, autor, anúncio). Propostas pendentes e aceitas expiram em 24h. O vendedor pode desativar propostas no anúncio (`aceitaPropostas`).
-- **RN04 (segunda linha, "Lojas Profissionais")** contradiz a seção 2.4 (somente C2C) e foi ignorada.
+- **RF07 (propostas de preço)**: a classe `Oferta` (valor, status, expiraEm, comprador, autor, anúncio) está no diagrama de classes e no banco. O vendedor pode desativar propostas no anúncio (`aceitaPropostas`, RN05).
+- **Disputa e catálogo mestre**: as classes `Disputa` e `CatalogoMestre` do diagrama de classes não têm tabela própria (ver "Do diagrama para o banco").
 - **Pagamento, Pix e frete** funcionam em sandbox, como permite a seção 2.4. Para integrar de verdade, troque `src/services/pagamento.js` e `src/services/frete.js`.
 - **E-mail** (recuperação de senha, recibo) é simulado: fora de produção, o token volta na resposta.
 
