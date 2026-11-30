@@ -37,7 +37,7 @@ São dois projetos na Vercel, ligados ao mesmo repositório:
 
 | Projeto | Root Directory | Variáveis de ambiente |
 |---|---|---|
-| API | `backend` | `DATABASE_URL` (PostgreSQL, ex.: Neon ou Supabase), `JWT_SECRET`, `PUBLIC_URL`, `CORS_ORIGINS` |
+| API | `backend` | `DATABASE_URL` (PostgreSQL no Supabase, RNF02), `JWT_SECRET`, `PUBLIC_URL`, `CORS_ORIGINS` |
 | Frontend | `/` | `NEXT_PUBLIC_API_URL` (URL da API) |
 
 O banco (Supabase) é criado pelos scripts SQL de `backend/sql/`, rodados no SQL Editor; o build da API só gera o cliente Prisma. A ordem dos scripts está em [backend/README.md](backend/README.md).

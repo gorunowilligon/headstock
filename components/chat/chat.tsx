@@ -1,14 +1,15 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { CircleDollarSign, MessageCircle, RefreshCcw, Search, Send } from 'lucide-react'
+import { CircleDollarSign, Flag, MessageCircle, RefreshCcw, Search, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CheckoutDialog, type ItemCheckout } from '@/components/checkout/checkout-dialog'
 import { OfferDialog } from '@/components/checkout/offer-dialog'
 import type { AlvoConversa } from '@/components/detail/detail'
+import { ReportDialog, type AlvoDenuncia } from '@/components/detail/report-dialog'
 import { api, mensagemDeErro } from '@/lib/api'
 import { formatarData, formatarHora, formatarMoeda, iniciais, rotuloStatusOferta, tempoRestante } from '@/lib/formatar'
-import type { Conversa, Mensagem, Oferta, Pedido } from '@/lib/models'
+import type { Conversa, Mensagem, NovaDenuncia, Oferta, Pedido } from '@/lib/models'
 
 // RF09 (chat) e RF07 (propostas). A tela consulta a API a cada 5 segundos para mostrar novidades.
 const INTERVALO_ATUALIZACAO = 5000
@@ -52,6 +53,21 @@ export function Chat({
   const [busca, setBusca] = useState('')
   const [erro, setErro] = useState('')
   const [janela, setJanela] = useState<Janela | null>(null)
+  // RF12: denúncia de mensagem suspeita ou do usuário da conversa.
+  const [alvoDenuncia, setAlvoDenuncia] = useState<AlvoDenuncia | null>(null)
+  const [denunciaEnviada, setDenunciaEnviada] = useState(false)
+
+  useEffect(() => {
+    if (!denunciaEnviada) return
+    const timer = setTimeout(() => setDenunciaEnviada(false), 4000)
+    return () => clearTimeout(timer)
+  }, [denunciaEnviada])
+
+  const enviarDenuncia = async (denuncia: NovaDenuncia) => {
+    await api('/denuncias', { method: 'POST', body: denuncia })
+    setAlvoDenuncia(null)
+    setDenunciaEnviada(true)
+  }
   const fimDaConversa = useRef<HTMLDivElement>(null)
   const selecionadaRef = useRef<AlvoConversa | null>(primeiraConversa)
 
@@ -277,6 +293,14 @@ export function Chat({
                 <p className="font-semibold">{selecionada.com.nome}</p>
                 {selecionada.anuncio && <p className="truncate text-xs text-gray-500">Sobre: {selecionada.anuncio.titulo}</p>}
               </div>
+              <button
+                type="button"
+                onClick={() => setAlvoDenuncia({ tipo: 'usuario', idUsuario: selecionada.com.idUsuario, nome: selecionada.com.nome })}
+                className="flex shrink-0 items-center gap-1 text-xs font-semibold text-gray-400 hover:text-red-600"
+                aria-label={`Denunciar ${selecionada.com.nome}`}
+              >
+                <Flag className="size-3.5" /> <span className="hidden sm:inline">Denunciar</span>
+              </button>
               {podeProporDeNovo && ultimaOferta && (
                 <Button size="sm" variant="outline" onClick={() => setJanela({ tipo: 'nova-proposta', oferta: ultimaOferta })} className="ml-auto gap-1 border-red-600 text-red-600"><CircleDollarSign className="size-4" /> Nova proposta</Button>
               )}
@@ -289,7 +313,7 @@ export function Chat({
                   <div key={item.id}>
                     {novaData && <p className="mb-4 text-center text-xs text-gray-400">{formatarData(item.data)}</p>}
                     {item.tipo === 'mensagem'
-                      ? <Balao mensagem={item.mensagem} minha={item.mensagem.idRemetente === idUsuario} />
+                      ? <Balao mensagem={item.mensagem} minha={item.mensagem.idRemetente === idUsuario} onDenunciar={(idMensagem) => setAlvoDenuncia({ tipo: 'mensagem', idMensagem })} />
                       : <CartaoOferta oferta={item.oferta} idUsuario={idUsuario} onResponder={responder} onContrapropor={(o) => setJanela({ tipo: 'contraproposta', oferta: o })} onComprar={comprar} />}
                   </div>
                 )
@@ -297,6 +321,7 @@ export function Chat({
               <div ref={fimDaConversa} />
             </div>
             {erro && <p role="alert" className="px-5 text-sm font-semibold text-red-600">{erro}</p>}
+            {denunciaEnviada && <p role="status" className="px-5 text-sm font-semibold text-green-600">Denúncia enviada para a moderação.</p>}
             <form onSubmit={enviarMensagem} className="m-4 flex items-center rounded-xl border bg-gray-50 px-4 py-2">
               <input value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={2000} className="flex-1 bg-transparent text-sm outline-none" placeholder="Escreva uma mensagem..." aria-label="Mensagem" />
               <Button type="submit" size="icon" disabled={!texto.trim()} className="bg-red-600 hover:bg-red-700" aria-label="Enviar mensagem"><Send /></Button>
@@ -319,6 +344,7 @@ export function Chat({
       {janela?.tipo === 'nova-proposta' && (
         <OfferDialog titulo="Nova proposta" precoAnuncio={janela.oferta.anuncio?.preco ?? Infinity} onEnviar={novaProposta} onClose={() => setJanela(null)} />
       )}
+      {alvoDenuncia && <ReportDialog alvo={alvoDenuncia} onEnviar={enviarDenuncia} onClose={() => setAlvoDenuncia(null)} />}
       {janela?.tipo === 'compra' && (
         <CheckoutDialog
           item={janela.item}
@@ -331,11 +357,19 @@ export function Chat({
   )
 }
 
-function Balao({ mensagem, minha }: { mensagem: Mensagem, minha: boolean }) {
+function Balao({ mensagem, minha, onDenunciar }: { mensagem: Mensagem, minha: boolean, onDenunciar: (idMensagem: number) => void }) {
   return (
-    <div className={`max-w-[75%] whitespace-pre-wrap break-words rounded-2xl p-3 text-sm ${minha ? 'ml-auto rounded-tr-sm bg-red-600 text-white' : 'rounded-tl-sm bg-gray-100'}`}>
+    <div className={`group max-w-[75%] whitespace-pre-wrap break-words rounded-2xl p-3 text-sm ${minha ? 'ml-auto rounded-tr-sm bg-red-600 text-white' : 'rounded-tl-sm bg-gray-100'}`}>
       {mensagem.conteudo}
-      <span className={`mt-1 block text-right text-[10px] ${minha ? 'text-red-100' : 'text-gray-400'}`}>{formatarHora(mensagem.dataEnvio)}</span>
+      <span className={`mt-1 flex items-center justify-end gap-2 text-[10px] ${minha ? 'text-red-100' : 'text-gray-400'}`}>
+        {/* Só mensagens recebidas (e já gravadas no servidor) podem ser denunciadas. */}
+        {!minha && mensagem.idMensagem > 0 && (
+          <button type="button" onClick={() => onDenunciar(mensagem.idMensagem)} className="hover:text-red-600" aria-label="Denunciar mensagem" title="Denunciar mensagem">
+            <Flag className="size-3" />
+          </button>
+        )}
+        {formatarHora(mensagem.dataEnvio)}
+      </span>
     </div>
   )
 }

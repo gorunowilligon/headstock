@@ -73,11 +73,12 @@ export interface EdicaoAnuncio {
   fotos: number[]
 }
 
-export interface NovaDenuncia {
-  idAnuncio: number
-  motivo: string
-  descricaoTextual: string
-}
+/** Corpo de POST /denuncias (RF12): exatamente um alvo — anúncio, usuário ou mensagem. */
+export type NovaDenuncia = { motivo: string, descricaoTextual: string } & (
+  | { idAnuncio: number, idUsuarioDenunciado?: never, idMensagem?: never }
+  | { idUsuarioDenunciado: number, idAnuncio?: never, idMensagem?: never }
+  | { idMensagem: number, idAnuncio?: never, idUsuarioDenunciado?: never }
+)
 
 export interface FotoAnuncio {
   idFoto: number

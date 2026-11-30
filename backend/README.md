@@ -94,7 +94,7 @@ Fluxo de um pedido: `pago` → `enviado` (rastreio) → `entregue` (confirmaçã
 ## Deploy na Vercel
 
 1. Crie um projeto na Vercel apontando para este repositório com **Root Directory = `backend`**.
-2. Defina as variáveis `DATABASE_URL` (PostgreSQL com pooling, como Neon ou Supabase), `JWT_SECRET`, `PUBLIC_URL` e `CORS_ORIGINS` (a URL do frontend).
+2. Defina as variáveis `DATABASE_URL` (PostgreSQL no Supabase, com pooling, porta 6543 — RNF02), `JWT_SECRET`, `PUBLIC_URL` e `CORS_ORIGINS` (a URL do frontend).
 3. O banco do Supabase foi criado pelos scripts de `backend/sql/` (veja abaixo), então o build da Vercel só gera o cliente Prisma (`vercel-build` = `prisma generate`) e **não** roda migrações: `prisma migrate deploy` falharia, pois as tabelas já existem.
 
 ### Banco de dados

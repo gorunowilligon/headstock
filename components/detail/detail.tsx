@@ -1,19 +1,18 @@
 'use client'
 
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, CreditCard, Flag, MessageCircle, PackageCheck, ShieldCheck, Star } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CheckoutDialog } from '@/components/checkout/checkout-dialog'
 import { OfferDialog } from '@/components/checkout/offer-dialog'
-import { ReportDialog } from '@/components/detail/report-dialog'
+import { ReportDialog, type AlvoDenuncia } from '@/components/detail/report-dialog'
 import { Spec } from '@/components/detail/spec'
 import { capaDoAnuncio } from '@/lib/anuncio'
-import { api, mensagemDeErro, urlFoto } from '@/lib/api'
+import { api, urlFoto } from '@/lib/api'
 import { linhasEspecificacoes } from '@/lib/especificacoes'
 import type { Anuncio, NovaDenuncia, Pedido } from '@/lib/models'
 import { formatarPreco } from '@/lib/price'
-import { validarFormulario } from '@/lib/validacao'
 
 /** Conversa a abrir no chat: a outra pessoa e o anúncio negociado. */
 export interface AlvoConversa {
@@ -39,12 +38,8 @@ export function Detail({ anuncio, idUsuarioLogado, onBack, onReport, onRequireLo
   const [janela, setJanela] = useState<'compra' | 'oferta' | null>(null)
   const alvoConversa: AlvoConversa = { com: { idUsuario: anuncio.idVendedor, nome: vendedor.nome }, anuncio: { idAnuncio: anuncio.idAnuncio, titulo: anuncio.titulo } }
   const especificacoes = linhasEspecificacoes(anuncio.instrumento.especificacoes)
-  const [isReportOpen, setIsReportOpen] = useState(false)
-  const [erroDenuncia, setErroDenuncia] = useState('')
-  const [motivo, setMotivo] = useState('')
-  const [descricaoTextual, setDescricaoTextual] = useState('')
+  const [alvoDenuncia, setAlvoDenuncia] = useState<AlvoDenuncia | null>(null)
   const [reportSent, setReportSent] = useState(false)
-  const [enviandoDenuncia, setEnviandoDenuncia] = useState(false)
   const photos = anuncio.fotos.length ? anuncio.fotos.map((foto) => urlFoto(foto.url)) : ['/placeholder.jpg']
   const parcela = anuncio.preco / 10
 
@@ -54,30 +49,16 @@ export function Detail({ anuncio, idUsuarioLogado, onBack, onReport, onRequireLo
     return () => clearTimeout(timer)
   }, [reportSent])
 
-  const handleReportSubmit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const problema = validarFormulario(e.currentTarget)
-    if (problema) return setErroDenuncia(problema)
-    setErroDenuncia('')
-    setEnviandoDenuncia(true)
-    try {
-      await onReport({ idAnuncio: anuncio.idAnuncio, motivo, descricaoTextual: descricaoTextual.trim() })
-    } catch (erro) {
-      setErroDenuncia(mensagemDeErro(erro))
-      return
-    } finally {
-      setEnviandoDenuncia(false)
-    }
-    setIsReportOpen(false)
-    setMotivo('')
-    setDescricaoTextual('')
+  // RF12: o anúncio e o vendedor podem ser denunciados (o erro, se houver, aparece no diálogo).
+  const enviarDenuncia = async (denuncia: NovaDenuncia) => {
+    await onReport(denuncia)
+    setAlvoDenuncia(null)
     setReportSent(true)
   }
 
-  const abrirDenuncia = () => {
+  const abrirDenuncia = (alvo: AlvoDenuncia) => {
     if (!logado) return onRequireLogin()
-    setErroDenuncia('')
-    setIsReportOpen(true)
+    setAlvoDenuncia(alvo)
   }
 
   // RF06: comprar, propor e conversar exigem login.
@@ -161,7 +142,12 @@ export function Detail({ anuncio, idUsuarioLogado, onBack, onReport, onRequireLo
               </div>
             </div>
             <div>
-              <button onClick={abrirDenuncia} className="flex w-fit items-center gap-1.5 text-xs font-semibold text-gray-400 hover:text-red-600"><Flag className="size-3.5" /> Denunciar</button>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                <button type="button" onClick={() => abrirDenuncia({ tipo: 'anuncio', idAnuncio: anuncio.idAnuncio })} className="flex w-fit items-center gap-1.5 text-xs font-semibold text-gray-400 hover:text-red-600"><Flag className="size-3.5" /> Denunciar anúncio</button>
+                {!ehMeuAnuncio && (
+                  <button type="button" onClick={() => abrirDenuncia({ tipo: 'usuario', idUsuario: anuncio.idVendedor, nome: vendedor.nome })} className="flex w-fit items-center gap-1.5 text-xs font-semibold text-gray-400 hover:text-red-600"><Flag className="size-3.5" /> Denunciar vendedor</button>
+                )}
+              </div>
               {reportSent && <p role="status" className="mt-2 text-xs font-semibold text-green-600">Denúncia enviada para a moderação.</p>}
             </div>
           </div>
@@ -177,7 +163,7 @@ export function Detail({ anuncio, idUsuarioLogado, onBack, onReport, onRequireLo
       {janela === 'oferta' && (
         <OfferDialog titulo="Fazer oferta" precoAnuncio={anuncio.preco} onEnviar={enviarOferta} onClose={() => setJanela(null)} />
       )}
-      <ReportDialog open={isReportOpen} motivo={motivo} onMotivoChange={setMotivo} descricaoTextual={descricaoTextual} onDescricaoTextualChange={setDescricaoTextual} erro={erroDenuncia} enviando={enviandoDenuncia} onClose={() => setIsReportOpen(false)} onSubmit={handleReportSubmit} />
+      {alvoDenuncia && <ReportDialog alvo={alvoDenuncia} onEnviar={enviarDenuncia} onClose={() => setAlvoDenuncia(null)} />}
     </main>
   )
 }

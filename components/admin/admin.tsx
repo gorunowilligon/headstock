@@ -1,9 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
-import { AlertTriangle, Ban, Check, ExternalLink, FileWarning, FolderKanban, Plus, RefreshCw, Scale, Search, ShieldAlert, Trash2, Wrench } from 'lucide-react'
+import { AlertTriangle, Ban, Check, X, ExternalLink, FileWarning, FolderKanban, Plus, RefreshCw, Scale, Search, ShieldAlert, Trash2, Wrench } from 'lucide-react'
 import { api, mensagemDeErro } from '@/lib/api'
 import { categoriasDoFiltro } from '@/lib/filtros'
+import { rotulosEspecificacoes, type Especificacoes } from '@/lib/especificacoes'
 import { formatarDataHora, formatarMoeda, rotuloStatusPedido } from '@/lib/formatar'
 import { Modal } from '@/components/common/modal'
 import type { DenunciaAdmin, Instrumento, Pedido, StatusDenuncia, UsuarioSessao } from '@/lib/models'
@@ -18,6 +19,28 @@ const rotuloAcaoDisputa: Record<AcaoDisputa, string> = {
   estornar: 'Estornar comprador',
   cancelar_venda: 'Cancelar venda',
 }
+
+// RF13: especificações livres do instrumento, editadas como linhas chave/valor.
+interface LinhaEspecificacao { chave: string, valor: string }
+
+const paraLinhas = (especificacoes?: Especificacoes): LinhaEspecificacao[] =>
+  Object.entries(especificacoes ?? {}).map(([chave, valor]) => ({ chave, valor: String(valor) }))
+
+/** Número vira número, "true"/"false" vira booleano, o resto fica texto. Chaves vazias são ignoradas. */
+function paraEspecificacoes(linhas: LinhaEspecificacao[]): Especificacoes {
+  const resultado: Especificacoes = {}
+  for (const { chave, valor } of linhas) {
+    const k = chave.trim()
+    const v = valor.trim()
+    if (!k) continue
+    if (v === 'true' || v === 'false') resultado[k] = v === 'true'
+    else if (v !== '' && Number.isFinite(Number(v.replace(',', '.')))) resultado[k] = Number(v.replace(',', '.'))
+    else resultado[k] = v
+  }
+  return resultado
+}
+
+const rotuloEspecificacao = (chave: string) => rotulosEspecificacoes[chave] ?? chave
 
 interface Confirmacao {
   titulo: string
@@ -82,6 +105,7 @@ export function Admin({
   const [tipoCaptacao, setTipoCaptacao] = useState('')
   const [numeroCordas, setNumeroCordas] = useState('6')
   const [orientacao, setOrientacao] = useState('Destro')
+  const [linhasEspecificacao, setLinhasEspecificacao] = useState<LinhaEspecificacao[]>([])
 
   const carregarPainel = useCallback(async () => {
     setCarregando(true)
@@ -197,6 +221,7 @@ export function Admin({
     setTipoCaptacao('')
     setNumeroCordas('6')
     setOrientacao('Destro')
+    setLinhasEspecificacao([])
   }
 
   const iniciarEdicaoCatalogo = (inst: Instrumento) => {
@@ -207,12 +232,22 @@ export function Admin({
     setTipoCaptacao(inst.tipoCaptacao ?? '')
     setNumeroCordas(String(inst.numeroCordas ?? 0))
     setOrientacao(inst.orientacao ?? '')
+    setLinhasEspecificacao(paraLinhas(inst.especificacoes))
   }
 
   const salvarInstrumentoCatalogo = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!marca.trim() || !modelo.trim() || !categoria.trim()) {
       setErro('Preencha marca, modelo e categoria do instrumento.')
+      return
+    }
+    const chaves = linhasEspecificacao.map((l) => l.chave.trim()).filter(Boolean)
+    if (new Set(chaves).size !== chaves.length) {
+      setErro('Há especificações repetidas. Use cada nome apenas uma vez.')
+      return
+    }
+    if (linhasEspecificacao.some((l) => !l.chave.trim() && l.valor.trim())) {
+      setErro('Informe o nome de cada especificação preenchida.')
       return
     }
     const corpo = {
@@ -222,6 +257,7 @@ export function Admin({
       tipoCaptacao: tipoCaptacao.trim(),
       numeroCordas: Math.max(0, Number(numeroCordas) || 0),
       orientacao: orientacao.trim(),
+      especificacoes: paraEspecificacoes(linhasEspecificacao),
     }
     executarAcao('salvar-cat', async () => {
       if (editandoId !== null) {
@@ -693,6 +729,53 @@ export function Admin({
                     </label>
                   </div>
                 </div>
+                <fieldset className="mt-4 border border-slate-300 bg-white p-3">
+                  <legend className="px-1 font-mono text-[11px] font-bold uppercase text-slate-700">Especificações técnicas</legend>
+                  <datalist id="chaves-especificacao">
+                    {Object.entries(rotulosEspecificacoes).map(([chave, rotulo]) => <option key={chave} value={chave}>{rotulo}</option>)}
+                  </datalist>
+                  {linhasEspecificacao.length === 0 && (
+                    <p className="font-mono text-xs text-slate-500">Nenhuma especificação. Ex.: madeiraCorpo = Alder, potenciaWatts = 50.</p>
+                  )}
+                  <div className="space-y-2">
+                    {linhasEspecificacao.map((linha, i) => (
+                      <div key={i} className="grid grid-cols-[1fr_1fr_auto] items-end gap-2">
+                        <label className="font-mono text-[11px] font-bold uppercase text-slate-700">
+                          {linha.chave.trim() && rotulosEspecificacoes[linha.chave.trim()] ? rotuloEspecificacao(linha.chave.trim()) : 'Nome'}
+                          <input
+                            value={linha.chave}
+                            onChange={(e) => setLinhasEspecificacao((atuais) => atuais.map((l, j) => (j === i ? { ...l, chave: e.target.value } : l)))}
+                            list="chaves-especificacao"
+                            maxLength={60}
+                            placeholder="Ex.: madeiraCorpo"
+                            className={`${inputAdmin} mt-1 font-sans`}
+                          />
+                        </label>
+                        <label className="font-mono text-[11px] font-bold uppercase text-slate-700">
+                          Valor
+                          <input
+                            value={linha.valor}
+                            onChange={(e) => setLinhasEspecificacao((atuais) => atuais.map((l, j) => (j === i ? { ...l, valor: e.target.value } : l)))}
+                            maxLength={200}
+                            placeholder="Ex.: Alder"
+                            className={`${inputAdmin} mt-1 font-sans`}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setLinhasEspecificacao((atuais) => atuais.filter((_, j) => j !== i))}
+                          className={btnSecundario}
+                          aria-label={`Remover especificação ${linha.chave || i + 1}`}
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                  <button type="button" onClick={() => setLinhasEspecificacao((atuais) => [...atuais, { chave: '', valor: '' }])} className={`${btnSecundario} mt-3`}>
+                    <Plus className="size-3.5" /> Adicionar especificação
+                  </button>
+                </fieldset>
                 <div className="mt-3 flex justify-end">
                   <button type="submit" disabled={ocupadoId === 'salvar-cat'} className={btnPrimario}>
                     <Plus className="size-3.5" /> {editandoId !== null ? 'Salvar alterações no modelo' : 'Inserir no catálogo mestre'}
@@ -750,7 +833,14 @@ export function Admin({
                         <td className="border-r border-slate-200 px-3 py-2 font-semibold">{inst.marca}</td>
                         <td className="border-r border-slate-200 px-3 py-2">{inst.modelo}</td>
                         <td className="border-r border-slate-200 px-3 py-2 font-mono">{inst.categoria}</td>
-                        <td className="border-r border-slate-200 px-3 py-2">{inst.tipoCaptacao || '—'}</td>
+                        <td className="border-r border-slate-200 px-3 py-2">
+                          {inst.tipoCaptacao || '—'}
+                          {inst.especificacoes && Object.keys(inst.especificacoes).length > 0 && (
+                            <span className="mt-0.5 block text-[10px] text-slate-500" title={Object.entries(inst.especificacoes).map(([k, v]) => `${rotuloEspecificacao(k)}: ${v}`).join(' · ')}>
+                              + {Object.keys(inst.especificacoes).length} especificaç{Object.keys(inst.especificacoes).length === 1 ? 'ão' : 'ões'}
+                            </span>
+                          )}
+                        </td>
                         <td className="border-r border-slate-200 px-3 py-2 font-mono">
                           {inst.numeroCordas > 0 ? `${inst.numeroCordas}c` : '—'} {inst.orientacao ? `· ${inst.orientacao}` : ''}
                         </td>
