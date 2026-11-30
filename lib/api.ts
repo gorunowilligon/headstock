@@ -1,6 +1,14 @@
 // Cliente HTTP da API do Headstock (backend/). Toda comunicação passa por aqui (RNF05).
 
-export const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3333').replace(/\/$/, '')
+// Tolera valores mal preenchidos na Vercel: vazio, entre aspas ou sem "https://".
+function normalizarBaseUrl(valor: string | undefined): string {
+  let url = (valor ?? '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '')
+  if (!url) return 'http://localhost:3333'
+  if (!/^https?:\/\//i.test(url)) url = `https://${url}`
+  return url
+}
+
+export const BASE_URL = normalizarBaseUrl(process.env.NEXT_PUBLIC_API_URL)
 const TOKEN_KEY = 'headstock:token'
 
 /** Garante que fotos servidas pela API (/fotos/:id) apontem sempre para BASE_URL. */
