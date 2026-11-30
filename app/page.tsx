@@ -454,6 +454,16 @@ export default function Page() {
         />
       )
     }
+    if (currentView === 'admin') {
+      // Usuário comum em /admin: nada do painel é carregado (a proteção real é o backend).
+      return (
+        <main className="mx-auto max-w-md px-5 py-16 text-center">
+          <h1 className="text-xl font-bold">Acesso restrito</h1>
+          <p className="mt-2 text-sm text-gray-600">Esta área é exclusiva para administradores.</p>
+          <button type="button" onClick={() => setCurrentView('home')} className="mt-6 text-sm font-semibold text-red-600 hover:underline">Voltar ao site</button>
+        </main>
+      )
+    }
     return renderHome()
   }
 

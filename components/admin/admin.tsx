@@ -4,12 +4,27 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { AlertTriangle, Ban, Check, ExternalLink, FileWarning, FolderKanban, Plus, RefreshCw, Scale, Search, ShieldAlert, Trash2, Wrench } from 'lucide-react'
 import { api, mensagemDeErro } from '@/lib/api'
 import { categoriasDoFiltro } from '@/lib/filtros'
-import { formatarDataHora, formatarMoeda } from '@/lib/formatar'
+import { formatarDataHora, formatarMoeda, rotuloStatusPedido } from '@/lib/formatar'
+import { Modal } from '@/components/common/modal'
 import type { DenunciaAdmin, Instrumento, Pedido, StatusDenuncia, UsuarioSessao } from '@/lib/models'
 
 type AbaAdmin = 'denuncias' | 'disputas' | 'catalogo'
 type FiltroStatusDenuncia = 'todas' | StatusDenuncia
 type AcaoDisputa = 'manter_venda' | 'autorizar_devolucao' | 'estornar' | 'cancelar_venda'
+
+const rotuloAcaoDisputa: Record<AcaoDisputa, string> = {
+  manter_venda: 'Manter venda',
+  autorizar_devolucao: 'Autorizar devolução',
+  estornar: 'Estornar comprador',
+  cancelar_venda: 'Cancelar venda',
+}
+
+interface Confirmacao {
+  titulo: string
+  texto: string
+  rotulo: string
+  executar: () => void
+}
 
 const rotuloStatusDenuncia: Record<StatusDenuncia, string> = {
   aberta: 'ABERTA',
@@ -54,6 +69,8 @@ export function Admin({
   const [resolucoesDenuncia, setResolucoesDenuncia] = useState<Record<number, string>>({})
   const [observacoesDisputa, setObservacoesDisputa] = useState<Record<number, string>>({})
   const [ocupadoId, setOcupadoId] = useState<string | null>(null)
+  // Ações destrutivas (remover, banir, estornar, cancelar, excluir) pedem confirmação antes da chamada.
+  const [confirmacao, setConfirmacao] = useState<Confirmacao | null>(null)
 
   // Catálogo mestre (RF13)
   const [buscaCatalogo, setBuscaCatalogo] = useState('')
@@ -167,7 +184,7 @@ export function Admin({
         setDisputas((atuais) => atuais.filter((p) => p.idPedido !== pedido.idPedido))
       }
       onAnuncioModerado()
-      notificar(`Pedido #PED-${String(pedido.idPedido).padStart(4, '0')}: ação "${acao}" registrada (novo status: ${atualizado.statusPedido}).`)
+      notificar(`Pedido #PED-${String(pedido.idPedido).padStart(4, '0')}: "${rotuloAcaoDisputa[acao]}" registrado (novo status: ${rotuloStatusPedido[atualizado.statusPedido]}).`)
     })
 
   // ---- Ações do Catálogo Mestre (RF13) --------------------------------------
@@ -417,7 +434,12 @@ export function Admin({
                                     <button
                                       type="button"
                                       disabled={ocupadoId === `rem-anuncio-${d.anuncio.idAnuncio}`}
-                                      onClick={() => removerAnuncioIrregular(d.anuncio!.idAnuncio, d.idDenuncia)}
+                                      onClick={() => setConfirmacao({
+                                        titulo: 'Remover anúncio',
+                                        texto: `O anúncio "${d.anuncio!.titulo}" deixará de aparecer na vitrine. Deseja continuar?`,
+                                        rotulo: 'Remover anúncio',
+                                        executar: () => removerAnuncioIrregular(d.anuncio!.idAnuncio, d.idDenuncia),
+                                      })}
                                       className={btnPerigo}
                                     >
                                       <Trash2 className="size-3.5" /> Remover anúncio
@@ -448,7 +470,18 @@ export function Admin({
                                 <button
                                   type="button"
                                   disabled={ocupadoId === `ban-usr-${usuarioInfrator.idUsuario}`}
-                                  onClick={() => alternarBanimento(usuarioInfrator.idUsuario, usuarioInfrator.nome, !usuarioInfrator.banido)}
+                                  onClick={() => {
+                                    if (usuarioInfrator.banido) {
+                                      alternarBanimento(usuarioInfrator.idUsuario, usuarioInfrator.nome, false)
+                                      return
+                                    }
+                                    setConfirmacao({
+                                      titulo: 'Banir usuário',
+                                      texto: `${usuarioInfrator.nome} perderá o acesso à plataforma e seus anúncios ativos serão pausados. Deseja continuar?`,
+                                      rotulo: 'Banir usuário',
+                                      executar: () => alternarBanimento(usuarioInfrator.idUsuario, usuarioInfrator.nome, true),
+                                    })
+                                  }}
                                   className={usuarioInfrator.banido ? btnSecundario : btnPerigo}
                                 >
                                   <Ban className="size-3.5" /> {usuarioInfrator.banido ? 'Revogar banimento' : 'Banir usuário'}
@@ -575,12 +608,22 @@ export function Admin({
                                   <button type="button" disabled={ocupado} onClick={() => resolverDisputa(p, 'autorizar_devolucao')} className={btnSecundario}>
                                     Autorizar devolução
                                   </button>
-                                  <button type="button" disabled={ocupado} onClick={() => resolverDisputa(p, 'cancelar_venda')} className={btnSecundario}>
+                                  <button type="button" disabled={ocupado} onClick={() => setConfirmacao({
+                                      titulo: 'Cancelar venda',
+                                      texto: `A venda do pedido #PED-${String(p.idPedido).padStart(4, '0')} será cancelada e o valor de ${formatarMoeda(p.valorTotal)} estornado ao comprador (estorno simulado). Deseja continuar?`,
+                                      rotulo: 'Cancelar venda',
+                                      executar: () => resolverDisputa(p, 'cancelar_venda'),
+                                    })} className={btnSecundario}>
                                     Cancelar venda
                                   </button>
                                 </>
                               )}
-                              <button type="button" disabled={ocupado} onClick={() => resolverDisputa(p, 'estornar')} className={btnPerigo}>
+                              <button type="button" disabled={ocupado} onClick={() => setConfirmacao({
+                                titulo: 'Estornar comprador',
+                                texto: `O valor de ${formatarMoeda(p.valorTotal)} do pedido #PED-${String(p.idPedido).padStart(4, '0')} será estornado ao comprador (estorno simulado). Deseja continuar?`,
+                                rotulo: 'Estornar',
+                                executar: () => resolverDisputa(p, 'estornar'),
+                              })} className={btnPerigo}>
                                 Estornar comprador
                               </button>
                             </div>
@@ -692,6 +735,13 @@ export function Admin({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-300">
+                    {catalogoFiltrado.length === 0 && (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-8 text-center font-mono text-xs text-slate-600">
+                          {carregando ? 'CARREGANDO…' : 'NENHUM INSTRUMENTO ENCONTRADO.'}
+                        </td>
+                      </tr>
+                    )}
                     {catalogoFiltrado.map((inst) => (
                       <tr key={inst.idInstrumento} className="hover:bg-slate-50">
                         <td className="border-r border-slate-200 px-3 py-2 font-mono font-bold text-slate-600">
@@ -712,7 +762,12 @@ export function Admin({
                             <button
                               type="button"
                               disabled={ocupadoId === `del-cat-${inst.idInstrumento}`}
-                              onClick={() => excluirInstrumentoCatalogo(inst)}
+                              onClick={() => setConfirmacao({
+                                titulo: 'Excluir instrumento',
+                                texto: `"${inst.marca} ${inst.modelo}" será removido do catálogo mestre. Anúncios já publicados mantêm sua própria cópia. Deseja continuar?`,
+                                rotulo: 'Excluir',
+                                executar: () => excluirInstrumentoCatalogo(inst),
+                              })}
                               className={btnPerigo}
                             >
                               Excluir
@@ -728,6 +783,26 @@ export function Admin({
           )}
         </div>
       </div>
+
+      {confirmacao && (
+        <Modal titulo={confirmacao.titulo} icone={<AlertTriangle className="size-5" />} onClose={() => setConfirmacao(null)}>
+          <p className="mt-4 text-sm text-gray-700">{confirmacao.texto}</p>
+          <div className="mt-6 flex justify-end gap-2">
+            <button type="button" onClick={() => setConfirmacao(null)} className={btnSecundario}>Voltar</button>
+            <button
+              type="button"
+              onClick={() => {
+                const { executar } = confirmacao
+                setConfirmacao(null)
+                executar()
+              }}
+              className={btnPerigo}
+            >
+              {confirmacao.rotulo}
+            </button>
+          </div>
+        </Modal>
+      )}
     </main>
   )
 }
