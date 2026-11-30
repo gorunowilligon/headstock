@@ -14,7 +14,7 @@ import { AuthForm } from '@/components/auth/auth-form'
 import { Admin } from '@/components/admin/admin'
 import { useSessao } from '@/hooks/use-session'
 import { api, mensagemDeErro } from '@/lib/api'
-import { categoriasDoFiltro, Filtros, filtrosVazios, type DadosFiltros } from '@/lib/filtros'
+import { Filtros, filtrosVazios, type DadosFiltros } from '@/lib/filtros'
 import type { AlvoConversa } from '@/components/detail/detail'
 import { Anuncio } from '@/lib/models'
 import type { Conversa, EdicaoAnuncio, Instrumento, NovaDenuncia, NovoAnuncio, Pedido, UsuarioSessao } from '@/lib/models'
@@ -139,32 +139,22 @@ export default function Page() {
     setCatalogo(anuncios)
   }, [])
 
-  /** buscar(texto, filtros): chama Anuncio.buscar e segue o fragmento alt do diagrama de sequência. */
+  /**
+   * buscar(texto, filtros): segue o diagrama de sequência de RF05. A Page só chama Anuncio.buscar,
+   * que valida os filtros (filtros.validar()) e devolve null quando eles são inválidos.
+   */
   const buscar = useCallback(async (texto: string, dados: DadosFiltros) => {
-    const instanciaFiltros = new Filtros(dados)
-    if (!instanciaFiltros.validar()) {
-      notificar('Não foi possível carregar os anúncios.')
-      setCarregandoCatalogo(false)
-      return
-    }
-    const emCache = Anuncio.lerCache(texto, instanciaFiltros)
-    if (emCache) {
-      if (emCache.length === 0) exibirAviso('Nenhum anúncio encontrado.')
-      else exibirCards(emCache)
-      setCarregandoCatalogo(false)
-    }
-
     // O número é tirado antes de qualquer retorno, para que uma resposta antiga nunca sobrescreva a busca atual.
     const numero = ++ultimaBusca.current
     try {
-      const anuncios = await Anuncio.buscar(texto, instanciaFiltros)
+      const anuncios = await Anuncio.buscar(texto, new Filtros(dados))
       if (numero !== ultimaBusca.current) return // uma busca mais nova já foi disparada
       if (anuncios === null) notificar('Não foi possível carregar os anúncios.')
       else if (anuncios.length === 0) exibirAviso('Nenhum anúncio encontrado.')
       else exibirCards(anuncios)
     } catch (erro) {
-      // Falha de conexão ou do servidor (fora do diagrama): mesma notificação, com o motivo.
-      if (numero === ultimaBusca.current && !emCache) notificar(`Não foi possível carregar os anúncios. ${mensagemDeErro(erro)}`)
+      // Operando "[deu erro de conexão ou no servidor]" do fragmento alt: notificação com o motivo.
+      if (numero === ultimaBusca.current) notificar(`Não foi possível carregar os anúncios. ${mensagemDeErro(erro)}`)
     } finally {
       if (numero === ultimaBusca.current) setCarregandoCatalogo(false)
     }
@@ -203,13 +193,6 @@ export default function Page() {
 
   useEffect(() => {
     api<Instrumento[]>('/instrumentos').then(setCatalogoMestre).catch(() => {})
-    // Pré-carrega as demais seções em segundo plano para que a troca de abas seja imediata.
-    const timer = setTimeout(() => {
-      for (const categoria of categoriasDoFiltro.slice(1)) {
-        Anuncio.buscar('', new Filtros({ ...filtrosVazios, categorias: [categoria] })).catch(() => {})
-      }
-    }, 400)
-    return () => clearTimeout(timer)
   }, [])
 
   const idUsuario = usuario?.idUsuario
@@ -297,7 +280,6 @@ export default function Page() {
 
   // Depois do checkout: o anúncio sai do catálogo e o pedido aparece em "Minhas compras".
   const aposComprar = (novoPedido: Pedido) => {
-    Anuncio.invalidarCache()
     setPedidosComprador((atuais) => (atuais ? [novoPedido, ...atuais.filter((p) => p.idPedido !== novoPedido.idPedido)] : [novoPedido]))
     setCatalogo((atuais) => atuais.filter((a) => a.idAnuncio !== novoPedido.idAnuncio))
     recarregarTudo().catch(() => {})
@@ -356,7 +338,6 @@ export default function Page() {
     const anuncio = meusAnuncios.find((a) => a.idAnuncio === id)
     if (!anuncio) return
     const novoStatus = anuncio.status === 'ativo' ? 'pausado' : 'ativo'
-    Anuncio.invalidarCache()
     setMeusAnuncios((atuais) => atuais.map((a) => (a.idAnuncio === id ? { ...a, status: novoStatus } : a)))
     if (novoStatus === 'pausado') setCatalogo((atuais) => atuais.filter((a) => a.idAnuncio !== id))
     try {
@@ -372,7 +353,6 @@ export default function Page() {
   // Erros destas três funções sobem para o formulário, que os exibe junto aos campos.
   const publishListing = async (novo: NovoAnuncio) => {
     const criado = await api<Anuncio>('/anuncios', { method: 'POST', body: novo })
-    Anuncio.invalidarCache()
     setMeusAnuncios((atuais) => [criado, ...atuais])
     carregarCatalogo().catch(() => {})
     setCurrentView('home')
@@ -381,7 +361,6 @@ export default function Page() {
 
   const updateListing = async (id: number, dados: EdicaoAnuncio) => {
     const atualizado = await api<Anuncio>(`/anuncios/${id}`, { method: 'PATCH', body: dados })
-    Anuncio.invalidarCache()
     if (anuncioAvulso?.idAnuncio === id) setAnuncioAvulso(atualizado)
     setMeusAnuncios((atuais) => atuais.map((a) => (a.idAnuncio === id ? atualizado : a)))
     setCatalogo((atuais) => atuais.map((a) => (a.idAnuncio === id ? atualizado : a)))
@@ -400,17 +379,16 @@ export default function Page() {
     setCurrentView('edit')
   }
 
+  /**
+   * deleteListing(idAnuncio): segue o diagrama de sequência de RF04. A lista "Meus anúncios"
+   * só muda depois da resposta 204; em erro (resposta de erro, sessão expirada ou sem conexão), só avisa.
+   */
   const deleteListing = async (id: number) => {
-    const anteriores = meusAnuncios
-    Anuncio.invalidarCache()
-    setMeusAnuncios((prev) => prev.filter((anuncio) => anuncio.idAnuncio !== id))
-    setCatalogo((prev) => prev.filter((anuncio) => anuncio.idAnuncio !== id))
-    setFavoritosAnuncios((prev) => prev.filter((anuncio) => anuncio.idAnuncio !== id))
     try {
       await api(`/anuncios/${id}`, { method: 'DELETE' })
+      setMeusAnuncios((prev) => prev.filter((anuncio) => anuncio.idAnuncio !== id))
+      await recarregarTudo()
     } catch (erro) {
-      setMeusAnuncios(anteriores)
-      carregarCatalogo().catch(() => {})
       avisarErro(erro, 'Não foi possível excluir o anúncio.')
     }
   }
@@ -448,7 +426,6 @@ export default function Page() {
           onCatalogoMestreChange={setCatalogoMestre}
           onAbrirAnuncio={openDetail}
           onAnuncioModerado={() => {
-            Anuncio.invalidarCache()
             carregarCatalogo().catch(() => {})
           }}
         />
