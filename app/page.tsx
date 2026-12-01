@@ -410,7 +410,7 @@ export default function Page() {
       if (currentView === 'home') return renderHome()
       return null // aguardando o redirecionamento para o login
     }
-    if (currentView === 'sell') return <Sell catalogoMestre={catalogoMestre} localizacaoPadrao={usuario.enderecoCompleto} onPublish={publishListing} />
+    if (currentView === 'sell') return <Sell catalogoMestre={catalogoMestre} localizacaoPadrao={usuario.enderecoCompleto} suspenso={usuario.suspenso} reputacaoMedia={usuario.reputacaoMedia} onPublish={publishListing} />
     if (currentView === 'edit') {
       if (!anuncioSelecionado) return <main className="mx-auto max-w-5xl px-5 py-8 text-sm text-gray-500 lg:px-10">Carregando anúncio...</main>
       return <EditListing key={anuncioSelecionado.idAnuncio} anuncio={anuncioSelecionado} onSave={updateListing} onCancel={() => irParaPerfil('anuncios')} />

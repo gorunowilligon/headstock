@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
+import { AlertTriangle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CategoryFields } from '@/components/sell/category-fields'
 import { GlobalSpecFields } from '@/components/sell/global-spec-fields'
@@ -13,7 +14,7 @@ import type { FotoAnuncio, Instrumento, NovoAnuncio } from '@/lib/models'
 import { MIN_FOTOS, mensagemFotosInsuficientes } from '@/lib/photos'
 import { validarFormulario } from '@/lib/validacao'
 
-export function Sell({ catalogoMestre, localizacaoPadrao, onPublish }: { catalogoMestre: Instrumento[], localizacaoPadrao: string, onPublish: (anuncio: NovoAnuncio) => Promise<void> }) {
+export function Sell({ catalogoMestre, localizacaoPadrao, suspenso = false, reputacaoMedia = 0, onPublish }: { catalogoMestre: Instrumento[], localizacaoPadrao: string, suspenso?: boolean, reputacaoMedia?: number, onPublish: (anuncio: NovoAnuncio) => Promise<void> }) {
   const [enviando, setEnviando] = useState(false)
   const [enviandoFotos, setEnviandoFotos] = useState(false)
   const [erroEnvio, setErroEnvio] = useState('')
@@ -34,6 +35,7 @@ export function Sell({ catalogoMestre, localizacaoPadrao, onPublish }: { catalog
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (suspenso) return
     if (enviandoFotos) {
       setErroEnvio('Aguarde o término do envio das fotos antes de publicar.')
       return
@@ -91,6 +93,20 @@ export function Sell({ catalogoMestre, localizacaoPadrao, onPublish }: { catalog
           <h1 className="mt-1 text-3xl font-extrabold">Criar anúncio</h1>
           <p className="mt-2 text-gray-500">Conte a história do seu instrumento e encontre o próximo dono.</p>
         </div>
+        {/* UC22 / RF16 / RN07: com média abaixo de 2 estrelas a criação de anúncios fica suspensa até a média voltar a 2. */}
+        {suspenso && (
+          <div role="alert" className="mb-6 flex gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-bold">Sua conta está suspensa de criar anúncios</p>
+              <p className="mt-1">
+                Sua avaliação média como vendedor é {reputacaoMedia.toFixed(1).replace('.', ',')} estrela, abaixo do mínimo de 2.
+                A suspensão é retirada automaticamente quando a média voltar a 2 estrelas ou mais, com novas avaliações das suas vendas.
+                Seus anúncios já publicados continuam ativos.
+              </p>
+            </div>
+          </div>
+        )}
         <form onSubmit={handleSubmit} noValidate className="grid gap-6 lg:grid-cols-[1fr_320px]">
           <div className="flex flex-col gap-6">
             <section id="secao-fotos" className="rounded-2xl border bg-white p-6">
@@ -174,7 +190,7 @@ export function Sell({ catalogoMestre, localizacaoPadrao, onPublish }: { catalog
               </div>
             </div>
             {erroEnvio && <p role="alert" className="mt-5 text-sm font-semibold text-red-600">{erroEnvio}</p>}
-            <Button type="submit" disabled={enviando || enviandoFotos} className="mt-7 w-full bg-red-600 hover:bg-red-700">{enviando ? 'Publicando...' : enviandoFotos ? 'Enviando fotos...' : 'Publicar anúncio'}</Button>
+            <Button type="submit" disabled={suspenso || enviando || enviandoFotos} className="mt-7 w-full bg-red-600 hover:bg-red-700">{suspenso ? 'Publicação suspensa' : enviando ? 'Publicando...' : enviandoFotos ? 'Enviando fotos...' : 'Publicar anúncio'}</Button>
           </aside>
         </form>
       </div>
